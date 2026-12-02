@@ -62,11 +62,17 @@ class Strategy:
             fees = state.hello['fees']
             # Same volatility reduction: 0.6% equity / (1 + vol / 0.5%).
             risk = state.equity * 6 * 5000 // (1000 * (5000 + vol))
-            amount = min(risk * 1000000 // stop, state.cash, state.equity * 95 // 100, state.weight_room('CBBTC'))
+            amount = min(risk * 1000000 // stop, state.cash, state.equity // 2, state.weight_room('CBBTC'))
+            # Limit estimated impact to one bp per side. Impact is linear in
+            # notional; use its integer estimate plus one to round conservatively.
+            sized_impact = state.impact_bps('CBBTC', amount) or 0
+            amount //= sized_impact + 1
             minimum = max(int(fees['min_notional_quote_units']), 5 * 10 ** state.hello['capital']['quote_scale'])
             impact = state.impact_bps('CBBTC', amount) or 0
             round_trip_bps = 2 * (fees['fee_bps'] + fees['slippage_bps'] + impact)
-            if (self.fast > self.slow and momentum > 0 and min(momentum, 3 * vol) >= 3 * round_trip_bps * 100
+            expected_move = min(momentum, 3 * vol)
+            # A 50% cost buffer admits meaningful moves while rejecting dust.
+            if (self.fast > self.slow and momentum > 0 and 2 * expected_move >= 3 * round_trip_bps * 100
                     and amount >= minimum and state.hello['caps']['max_orders_per_bar'] > 0):
                 return [{'side': 'buy', 'symbol': 'CBBTC', 'notional_quote_units': amount, 'max_slippage_bps': 200}]
         return []
