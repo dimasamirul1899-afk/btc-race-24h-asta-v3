@@ -11,6 +11,7 @@ class Strategy:
     def __init__(self):
         self.fast = self.slow = self.atr = None
         self.closes = deque(maxlen=7)
+        self.breakout_closes = deque(maxlen=24)
         self.count = self.peak = self.high_water = self.entry = 0
         self.previous_qty = self.previous_cash = 0
         self.flat_cash = None
@@ -43,13 +44,16 @@ class Strategy:
         self.atr = tr if self.atr is None else (13 * self.atr + tr) // 14
         self.fast = close if self.fast is None else (5 * self.fast + 2 * close) // 7
         self.slow = close if self.slow is None else (20 * self.slow + 2 * close) // 22
+        breakout = (len(self.breakout_closes) == 24
+                    and close > max(self.breakout_closes))
+        self.breakout_closes.append(close)
         self.closes.append(close)
         self.count += 1
         self.peak = max(self.peak, state.equity)
         self.halted |= state.equity * 100 <= self.peak * 85
         vol = self.atr * 1000000 // close
         momentum = (close - self.closes[0]) * 1000000 // self.closes[0]
-        if self.fast > self.slow and momentum > vol:
+        if self.fast > self.slow and momentum > 2 * vol and breakout:
             self.entry_confirmation += 1
         else:
             self.entry_confirmation = 0
@@ -79,8 +83,8 @@ class Strategy:
             round_trip_bps = 2 * (fees['fee_bps'] + fees['slippage_bps'] + impact)
             expected_move = min(momentum, 3 * vol)
             # A 50% cost buffer admits meaningful moves while rejecting dust.
-            # Require three consecutive trend/momentum bars before entering.
-            if (self.entry_confirmation >= 3 and 2 * expected_move >= 3 * round_trip_bps * 100
+            # Require five consecutive trend/momentum breakout bars before entering.
+            if (self.entry_confirmation >= 5 and 2 * expected_move >= 3 * round_trip_bps * 100
                     and amount >= minimum and state.hello['caps']['max_orders_per_bar'] > 0):
                 return [{'side': 'buy', 'symbol': 'CBBTC', 'notional_quote_units': amount, 'max_slippage_bps': 200}]
         return []
