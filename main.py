@@ -45,7 +45,8 @@ class Strategy:
         self.fast = close if self.fast is None else (5 * self.fast + 2 * close) // 7
         self.slow = close if self.slow is None else (20 * self.slow + 2 * close) // 22
         breakout = (len(self.breakout_closes) == 24
-                    and close > max(self.breakout_closes))
+                    and close > max(self.breakout_closes)
+                    and 2 * (close - max(self.breakout_closes)) >= self.atr)
         self.breakout_closes.append(close)
         self.closes.append(close)
         self.count += 1
@@ -57,7 +58,7 @@ class Strategy:
             self.entry_confirmation += 1
         else:
             self.entry_confirmation = 0
-        stop = max(4000, min(25000, vol * 5 // 2))
+        stop = max(8000, min(25000, vol * 5 // 2))
         if state.warming_up:
             return []
         if qty:
