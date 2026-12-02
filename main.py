@@ -15,6 +15,7 @@ class Strategy:
         self.previous_qty = self.previous_cash = 0
         self.flat_cash = None
         self.cooldown = 0
+        self.entry_confirmation = 0
         self.halted = False
 
     def step(self, state, batch):
@@ -48,12 +49,18 @@ class Strategy:
         self.halted |= state.equity * 100 <= self.peak * 85
         vol = self.atr * 1000000 // close
         momentum = (close - self.closes[0]) * 1000000 // self.closes[0]
+        if self.fast > self.slow and momentum > vol:
+            self.entry_confirmation += 1
+        else:
+            self.entry_confirmation = 0
         stop = max(4000, min(25000, vol * 5 // 2))
         if state.warming_up:
             return []
         if qty:
             self.high_water = max(self.high_water, close)
-            if (self.halted or self.fast <= self.slow or momentum <= 0
+            # Let the EMA trend and protective stops govern an open position;
+            # a six-bar pullback alone does not invalidate the trend.
+            if (self.halted or self.fast <= self.slow
                     or close * 1000000 <= max(self.entry, self.high_water) * (1000000 - stop)):
                 return [{'side': 'sell', 'symbol': 'CBBTC', 'qty': qty, 'max_slippage_bps': 200}]
         elif self.cooldown:
@@ -72,7 +79,8 @@ class Strategy:
             round_trip_bps = 2 * (fees['fee_bps'] + fees['slippage_bps'] + impact)
             expected_move = min(momentum, 3 * vol)
             # A 50% cost buffer admits meaningful moves while rejecting dust.
-            if (self.fast > self.slow and momentum > 0 and 2 * expected_move >= 3 * round_trip_bps * 100
+            # Require three consecutive trend/momentum bars before entering.
+            if (self.entry_confirmation >= 3 and 2 * expected_move >= 3 * round_trip_bps * 100
                     and amount >= minimum and state.hello['caps']['max_orders_per_bar'] > 0):
                 return [{'side': 'buy', 'symbol': 'CBBTC', 'notional_quote_units': amount, 'max_slippage_bps': 200}]
         return []
