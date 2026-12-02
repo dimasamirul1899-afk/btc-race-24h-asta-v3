@@ -44,9 +44,9 @@ class Strategy:
         self.atr = tr if self.atr is None else (13 * self.atr + tr) // 14
         self.fast = close if self.fast is None else (5 * self.fast + 2 * close) // 7
         self.slow = close if self.slow is None else (20 * self.slow + 2 * close) // 22
+        # Compare against the previous 24 closes, before appending this close.
         breakout = (len(self.breakout_closes) == 24
-                    and close > max(self.breakout_closes)
-                    and 2 * (close - max(self.breakout_closes)) >= self.atr)
+                    and close > max(self.breakout_closes))
         self.breakout_closes.append(close)
         self.closes.append(close)
         self.count += 1
